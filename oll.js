@@ -1,3 +1,10 @@
+import {
+  readProgress,
+  record,
+  baseline,
+  priority,
+  choose,
+} from "./oll-progress.js";
 import data from "./oll-data.js";
 const groups = [
   [
@@ -167,7 +174,54 @@ let group = 0,
   score = 0,
   total = 0;
 const pool = () => groups[group][1].map((n) => cases[n - 1]);
-const random = (a) => a[Math.floor(Math.random() * a.length)];
+const stats = readProgress();
+const views = cases.flatMap((c) => {
+  const unique = [...new Set(c.views.map((v) => v[1]))];
+  return unique.map((ring, index) => ({
+    c,
+    index,
+    key: c.id + "-" + ring,
+    count: unique.length,
+  }));
+});
+let saved = true;
+let started = null;
+let elapsed = 0;
+function pause() {
+  if (started !== null) {
+    elapsed += performance.now() - started;
+    started = null;
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) pause();
+  else if (!answered && main.querySelector(".pictures"))
+    started = performance.now();
+});
+function progress() {
+  const target = baseline(stats);
+  const rows = views.filter((v) => stats[v.key]);
+  rows.sort(
+    (a, b) => priority(stats[b.key], target) - priority(stats[a.key], target),
+  );
+  const attempts = rows.reduce((sum, v) => sum + stats[v.key].attempts, 0);
+  const errors = rows.reduce((sum, v) => sum + stats[v.key].errors, 0);
+  const covered = new Set(rows.map((v) => v.c.id)).size;
+  main.innerHTML = `<section class="wide">
+  <div class="row">${button("back", "← К курсу")} ${button("mixed", "Все 57 OLL", true)}</div>
+  <div><h1>Прогресс OLL</h1>Случаи · ${covered} / 57　 Ракурсы · ${rows.length} / ${views.length}
+  <progress max="${views.length}" value="${rows.length}"></progress>
+  ${attempts ? `Верно ${attempts - errors} из ${attempts} · ${Math.round((100 * (attempts - errors)) / attempts)}% · Ошибок ${errors}` : "Пройди первое задание в любой группе или в общей тренировке."}</div>
+  <div>${saved ? "Данные сохраняются в этом браузере." : "Запись недоступна. Данные сохраняются только до перезагрузки."} Время включает выбор картинки. Одинаковые ракурсы объединены.</div>
+  <details><summary>Как выбираются задания</summary>В начале списка стоят ракурсы с наибольшим приоритетом. Учитываются последние 8 попыток каждого ракурса. Ошибки и медленные верные ответы повышают шанс повторения. Ориентир скорости — ${target.toFixed(2)} с. После пяти верных ответов он равен медиане недавних верных ответов по всем ракурсам. До этого берём 3 с. В одной серии один и тот же OLL дважды подряд не выпадает.</details>
+  ${rows
+    .map(({ c, index, key, count }) => {
+      const row = stats[key];
+      return `<div class="oll-record">${diagram(c.views[index], true)}<div><b>OLL ${c.id} · ракурс ${index + 1}/${count}</b><br>${row.attempts - row.errors} из ${row.attempts} · ${Math.round(100 * (1 - row.errors / row.attempts))}%<br>Ошибок ${row.errors} · в среднем ${(row.seconds / row.attempts).toFixed(2)} с</div>${button("view" + key, "Разобрать")}</div>`;
+    })
+    .join("")}</section>`;
+}
+
 function compare(other) {
   const view = current.views[angle],
     alt = closest(other, view);
@@ -226,9 +280,7 @@ function draw() {
   const [title, ids, tip] = groups[group];
   main.innerHTML =
     "<aside><small>КУРС OLL</small>" +
-    groups
-      .map(([name], i) => button("g" + i, name, group === i))
-      .join("") +
+    groups.map(([name], i) => button("g" + i, name, group === i)).join("") +
     "</aside><section><div><small>OLL · " +
     ids.length +
     " случаев</small><h1>" +
@@ -240,15 +292,26 @@ function draw() {
     "</div>" +
     compare(nearest(pool())[0]) +
     '<div class="row">' +
-    button("rotate", "↻ Ракурс " + (angle + 1) + " / 4") +
+    button(
+      "rotate",
+      "↻ Ракурс " +
+        (angle + 1) +
+        " / " +
+        new Set(current.views.map((v) => v[1])).size,
+    ) +
     button("practice", "Закрепить группу", true) +
     button("mixed", "Все 57 OLL") +
+    button("stats", "Прогресс OLL") +
     "</div></section>";
 }
-function quiz() {
+function quiz(first = false) {
   const list = all ? cases : pool();
-  current = random(list.filter((c) => c !== current));
-  angle = Math.floor(Math.random() * 4);
+  const selected = choose(
+    views.filter((v) => list.includes(v.c) && (first || v.c !== current)),
+    stats,
+  );
+  current = selected.c;
+  angle = selected.index;
   answered = false;
   const similar = nearest(list);
   const options = [current, similar[0]];
@@ -264,6 +327,7 @@ function quiz() {
   main.innerHTML =
     '<section class="wide"><div class="row">' +
     button("course", "← К уроку") +
+    button("stats", "Прогресс OLL") +
     "<b>" +
     (all ? "Все 57 OLL" : groups[group][0]) +
     " · " +
@@ -277,12 +341,22 @@ function quiz() {
       .map((c) => button("a" + c.id, diagram(c.views[0]) + "OLL " + c.id))
       .join("") +
     '</div><div id="result" aria-live="polite"></div></section>';
+  elapsed = 0;
+  started = document.hidden ? null : performance.now();
 }
 function answer(id) {
   if (answered) return;
   answered = true;
   total++;
   const ok = current.id === id;
+  pause();
+  const seconds = elapsed / 1000;
+  saved = record(
+    stats,
+    current.id + "-" + current.views[angle][1],
+    ok,
+    seconds,
+  );
   score += Number(ok);
   for (const b of main.querySelectorAll(".pictures button")) {
     b.disabled = true;
@@ -296,7 +370,12 @@ function answer(id) {
     score +
     " из " +
     total +
-    "</h2>" +
+    " · " +
+    seconds.toFixed(2) +
+    " с</h2>" +
+    (saved
+      ? ""
+      : "<p>Браузер не сохранил результат. Он доступен до перезагрузки.</p>") +
     button("next", "Дальше", true) +
     " " +
     button("course", "Разобрать группу") +
@@ -308,12 +387,20 @@ export function openOLL() {
 document.addEventListener("click", (e) => {
   const action = e.target.closest("button")?.dataset.oll;
   if (!action) return;
+  if (action === "stats") return progress();
+  if (action.startsWith("view")) {
+    const view = views.find((v) => v.key === action.slice(4));
+    current = view.c;
+    angle = view.index;
+    group = groups.findIndex(([, ids]) => ids.includes(current.id));
+    return draw();
+  }
   if (action.startsWith("a")) return answer(+action.slice(1));
   if (action === "next") return quiz();
   if (action === "mixed" || action === "practice") {
     all = action === "mixed";
     score = total = 0;
-    return quiz();
+    return quiz(true);
   }
   if (action === "course")
     group = groups.findIndex(([, ids]) => ids.includes(current.id));
@@ -321,6 +408,9 @@ document.addEventListener("click", (e) => {
     group = +action.slice(1);
     current = pool()[0];
   } else if (action.startsWith("c")) current = cases[+action.slice(1) - 1];
-  angle = action === "rotate" ? (angle + 1) % 4 : 0;
+  angle =
+    action === "rotate"
+      ? (angle + 1) % new Set(current.views.map((v) => v[1])).size
+      : 0;
   openOLL();
 });

@@ -261,3 +261,13 @@ button:disabled {
  .pictures svg {max-width:98px}
  .wide article svg {max-width:200px}
 }
+.oll-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid #dae1dd;
+  padding-top: 12px;
+}
+.oll-record svg { width: 88px; margin: 0; }
+.oll-record div { flex: 1 1 170px; font-size: 14px; }

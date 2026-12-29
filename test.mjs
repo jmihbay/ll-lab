@@ -56,3 +56,12 @@ for (const [top, ring] of orientations) {
   }
 }
 assert.equal(patterns.size, 215);
+
+import { baseline, priority } from "./oll-progress.js";
+const recent = Array.from({ length: 5 }, () => ({ correct: true, seconds: 1 }));
+const target = baseline({ sample: { recent } });
+assert.equal(target, 1);
+const fast = priority({ recent }, target);
+const slow = priority({ recent: [{ correct: true, seconds: 2 }] }, target);
+const missed = priority({ recent: [{ correct: false, seconds: 1 }] }, target);
+assert(fast < slow && slow < missed);
