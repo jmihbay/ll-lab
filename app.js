@@ -1,3 +1,4 @@
+import { mirror, guide, pairs, memory } from "./mirrors.js";
 import { cases, clue } from "./patterns.js";
 import { lessons } from "./lessons.js";
 const $ = (s) => document.querySelector(s),
@@ -57,7 +58,11 @@ function cube(c, rotate = 0, tint = 0, lit = false) {
       let id = side * 3 + i,
         top = side === 2;
       let color = top ? 4 : i < 3 ? (+s[id] + tint) % 4 : (side + rotate) % 4;
-      let focus = lit && !top && i < 3 && mask(s).includes(id);
+      let focus =
+        lit &&
+        !top &&
+        i < 3 &&
+        (Array.isArray(lit) ? lit : mask(s)).includes(id);
       out +=
         '<rect x="' +
         ((i % 3) * 50 + 2.5) +
@@ -116,10 +121,78 @@ function sidebar() {
     "</aside>"
   );
 }
+let pairIndex = 0,
+  angle = 0;
+function pairCases() {
+  return cases.filter((c) => pairs[pairIndex].split(" ").includes(c.name));
+}
+function pairMenu() {
+  return (
+    "<aside><small>ЗЕРКАЛЬНЫЕ ПАРЫ</small>" +
+    pairs
+      .map((p, i) => btn(p.replace(" ", " / "), "pair" + i, i === pairIndex))
+      .join("") +
+    "</aside>"
+  );
+}
+function compare(c) {
+  const h = guide(c);
+  return (
+    '<div class="tip"><small>ПОСЛЕ ОПРЕДЕЛЕНИЯ СЕМЕЙСТВА</small><h2>' +
+    h.prompt +
+    '</h2><div class="pair">' +
+    [c, mirror(c)]
+      .map(
+        (v) =>
+          "<article><strong>" +
+          v.name +
+          " · " +
+          guide(v).side +
+          "</strong>" +
+          cube(v, 0, 0, highlight && guide(v).ids) +
+          "</article>",
+      )
+      .join("") +
+    "</div></div>"
+  );
+}
+function mirrors() {
+  const views = pairCases().filter(
+    (c) => c.name === pairs[pairIndex].split(" ")[0],
+  );
+  const c = views[angle];
+  main.innerHTML =
+    pairMenu() +
+    "<section><div><small>ЗЕРКАЛА · " +
+    (angle + 1) +
+    " / " +
+    views.length +
+    "</small><h1>" +
+    pairs[pairIndex].replace(" ", " или ") +
+    "?</h1>" +
+    memory[pairIndex] +
+    '</div><div class="row">' +
+    views
+      .map((v, i) =>
+        btn(i + 1 + " · " + lessons[v.group][0], "angle" + i, i === angle),
+      )
+      .join("") +
+    "</div><div><b>" +
+    lessons[c.group][0] +
+    "</b><br>" +
+    lessons[c.group][2] +
+    "</div>" +
+    compare(c) +
+    '<div class="row">' +
+    btn("Подсветка", "light", highlight) +
+    btn("Следующий ракурс", "angle" + ((angle + 1) % views.length)) +
+    btn("Тренировать пару", "mode5", true) +
+    "</div><small>В упражнении смешаны все ракурсы этой пары. Попробуй назвать ответ до нажатия кнопки.</small></section>";
+}
 function learn() {
   let list = group(),
     c = list[index],
-    other = list.find((x) => x.name[0] !== c.name[0]);
+    other = guide(c) ? mirror(c) : list.find((x) => x.name[0] !== c.name[0]);
   let [title, intro, rule] = lessons[g];
   main.innerHTML =
     sidebar() +
@@ -131,26 +204,35 @@ function learn() {
     intro +
     "</p><b>" +
     rule +
-    '</b></div><div class="pair">' +
-    [c, other]
-      .map(
-        (v, i) =>
-          "<article><strong>" +
-          v.name +
-          "</strong>" +
-          cube(v, i ? 0 : turn, 0, highlight && (i || !turn)) +
-          "<div>" +
-          explain(v) +
-          "<br><b>" +
-          clue(v) +
-          "</b></div></article>",
-      )
-      .join("") +
-    '</div><div class="row">' +
+    "</b></div>" +
+    (guide(c) && !turn
+      ? compare(c) +
+        "<div>" +
+        btn("Все ракурсы этой пары", "pair" + pairs.indexOf(guide(c).pair)) +
+        "</div>"
+      : '<div class="pair">' +
+        [c, other]
+          .map(
+            (v, i) =>
+              "<article><strong>" +
+              v.name +
+              "</strong>" +
+              cube(v, i ? 0 : turn, 0, highlight && (i || !turn)) +
+              "<div>" +
+              explain(v) +
+              "<br><b>" +
+              clue(v) +
+              "</article>",
+          )
+          .join("") +
+        "</div>") +
+    '<div class="row">' +
     btn("Подсветка", "light", highlight) +
     btn("↻ Первый куб · " + turn * 90 + "°", "turn") +
     '<small>Подписи для 0°. Л и П — грани, позиции 1–3 слева направо. ↔ противоположные цвета, → следующий в цикле 🟩 🟧 🟦 🟥 🟩, ← предыдущий. Эти признаки однозначно определяют ответ внутри урока.</small></div><div class="row">' +
-    list.map((v, i) => btn(v.name, "case" + i, i === index)).join("") +
+    list
+      .map((v, i) => btn(v.name + " · " + (i + 1), "case" + i, i === index))
+      .join("") +
     "</div><details><summary>Как различать варианты и выбрать AUF</summary>Читай верхний ряд слева направо. Запоминай, где стоит блок и куда указывает цвет ребра. Красный и оранжевый противоположны, как синий и зелёный. Для каждого варианта ниже дан начальный ход перед указанным алгоритмом. После него совмести слой с центрами." +
     list
       .map(
@@ -176,7 +258,10 @@ function learn() {
   $("aside .active").scrollIntoView({ block: "nearest", inline: "center" });
 }
 function pick() {
-  const pool = (mode === 1 ? group() : cases).filter((x) => x !== question);
+  const pool =
+    mode === 5
+      ? pairCases()
+      : (mode === 1 ? group() : cases).filter((x) => x !== question);
   const weight = (x) => {
     let s = stats[x.key];
     return s ? 1 + (4 * s.errors) / (s.n + 1) : 2;
@@ -185,13 +270,22 @@ function pick() {
   question = pool.find((x) => (r -= weight(x)) <= 0) || pool[0];
   shift = Math.floor(Math.random() * 4);
   done = false;
-  const options = mode === 1 ? [...new Set(group().map((x) => x.name))] : names;
+  const options =
+    mode === 5
+      ? pairs[pairIndex].split(" ")
+      : mode === 1
+        ? [...new Set(group().map((x) => x.name))]
+        : names;
   main.innerHTML =
-    (mode === 1 ? sidebar() : "") +
+    (mode === 5 ? pairMenu() : mode === 1 ? sidebar() : "") +
     '<section class="' +
     (mode === 2 ? "wide" : "") +
     '"><div class="row"><strong>' +
-    (mode === 1 ? lessons[g][0] : "Все PLL") +
+    (mode === 5
+      ? "Зеркала · " + pairs[pairIndex].replace(" ", " / ")
+      : mode === 1
+        ? lessons[g][0]
+        : "Все PLL") +
     "</strong> · " +
     score +
     " из " +
@@ -221,9 +315,14 @@ function answer(n) {
     if (b.textContent === c.name) b.className = "active";
     else if (b.textContent === n) b.className = "wrong";
   });
-  const wrong = cases
-    .filter((x) => x.name === n)
-    .sort((a, b) => distance(a, c) - distance(b, c))[0];
+  const h = guide(c);
+  if (h) $("main article").innerHTML = cube(c, 0, shift, h.ids);
+  const wrong =
+    h && mirror(c).name === n
+      ? mirror(c)
+      : cases
+          .filter((x) => x.name === n)
+          .sort((a, b) => distance(a, c) - distance(b, c))[0];
   $("#feedback").innerHTML =
     '<h2 class="' +
     (ok ? "" : "wrong") +
@@ -232,10 +331,9 @@ function answer(n) {
     " · " +
     t.toFixed(2) +
     " с</h2><p>" +
+    (h ? h.prompt + " <b>" + c.name + " · " + h.side + "</b></p><p>" : "") +
     explain(c) +
-    "<br><b>" +
-    clue(c) +
-    "</b></p><p>" +
+    "</p><p>" +
     lessons[c.group][2] +
     "</p>" +
     (!ok
@@ -247,7 +345,7 @@ function answer(n) {
         strip(wrong.key) +
         " " +
         n +
-        "<br><small>Сравни от одинакового левого цвета. Справа ближайший вариант твоего ответа.</small></p>"
+        "<br><small>Сравни от одинакового левого цвета. Справа вариант твоего ответа.</small></p>"
       : "") +
     "<p><b>Начальный AUF " +
     c.auf +
@@ -256,7 +354,8 @@ function answer(n) {
     "</code></p>" +
     btn("Дальше · пробел", "next", true) +
     " " +
-    btn("Разобрать", "review");
+    btn("Разобрать", "review") +
+    (h ? " " + btn("Сравнить зеркала", "study") : "");
 }
 function distance(a, b) {
   return [...a.key].filter((x, i) => x !== b.key[i]).length;
@@ -291,10 +390,17 @@ function report() {
     "</section>";
 }
 function render() {
-  $("nav").innerHTML = ["Курс", "Закрепление", "Тренажёр", "Прогресс"]
-    .map((x, i) => btn(x, "mode" + i, i === mode))
+  $("nav").innerHTML = [
+    "Курс",
+    "Закрепление",
+    "Тренажёр",
+    "Прогресс",
+    "Зеркала",
+  ]
+    .map((x, i) => btn(x, "mode" + i, i === mode || (i === 4 && mode === 5)))
     .join("");
-  if (!mode) learn();
+  if (mode === 4) mirrors();
+  else if (!mode) learn();
   else if (mode === 3) report();
   else pick();
 }
@@ -305,6 +411,19 @@ document.addEventListener("click", (e) => {
   if (a.startsWith("mode")) {
     mode = +a.slice(4);
     score = total = 0;
+  }
+  if (a.startsWith("pair")) {
+    pairIndex = +a.slice(4);
+    mode = 4;
+    angle = 0;
+  }
+  if (a.startsWith("angle")) angle = +a.slice(5);
+  if (a === "study") {
+    mode = 4;
+    pairIndex = pairs.indexOf(guide(question).pair);
+    angle = pairCases()
+      .filter((c) => c.name === pairs[pairIndex].split(" ")[0])
+      .findIndex((c) => c === question || mirror(c) === question);
   }
   if (a.startsWith("lesson")) {
     g = +a.slice(6);
@@ -323,7 +442,7 @@ document.addEventListener("click", (e) => {
   render();
 });
 document.addEventListener("keydown", (e) => {
-  if (e.code === "Space" && done && (mode === 1 || mode === 2)) {
+  if (e.code === "Space" && done && (mode === 1 || mode === 2 || mode === 5)) {
     e.preventDefault();
     pick();
   }

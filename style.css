@@ -226,3 +226,23 @@ button:disabled {
     font-size: 19px;
   }
 }
+.tip h2 {
+  margin-top: 6px;
+}
+.tip strong {
+  font-size: clamp(16px, 2vw, 22px);
+}
+.tip article {
+  padding: 12px;
+}
+@media (max-width: 540px) {
+  .tip article {
+    padding: 6px;
+  }
+  .tip strong {
+    letter-spacing: 0;
+  }
+  nav {
+    flex-wrap: wrap;
+  }
+}
