@@ -1,3 +1,4 @@
+import {openOLL} from "./oll.js"
 import { mirror, guide, pairs, memory } from "./mirrors.js";
 import { cases, clue } from "./patterns.js";
 import { lessons } from "./lessons.js";
@@ -391,15 +392,16 @@ function report() {
 }
 function render() {
   $("nav").innerHTML = [
-    "Курс",
+    "Курс PLL",
     "Закрепление",
-    "Тренажёр",
-    "Прогресс",
+    "Тренажёр PLL",
+    "Прогресс PLL",
     "Зеркала",
+    "OLL",
   ]
-    .map((x, i) => btn(x, "mode" + i, i === mode || (i === 4 && mode === 5)))
+    .map((x, i) => btn(x, "mode" + (i===5?6:i), (i===5?6:i) === mode || (i === 4 && mode === 5)))
     .join("");
-  if (mode === 4) mirrors();
+  if (mode === 6) openOLL(); else if (mode === 4) mirrors();
   else if (!mode) learn();
   else if (mode === 3) report();
   else pick();

@@ -246,3 +246,18 @@ button:disabled {
     flex-wrap: wrap;
   }
 }
+.pictures {
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:8px;
+}
+.pictures button {padding:6px}
+.pictures svg {max-width:136px}
+.pictures button:disabled {opacity:1}
+.pictures .wrong {border:2px solid #bd4329}
+#result .pair {margin:14px 0}
+@media(max-width:540px){
+ .pictures {grid-template-columns:repeat(2,1fr)}
+ .pictures svg {max-width:98px}
+ .wide article svg {max-width:200px}
+}
